@@ -1,0 +1,4 @@
+clouddrift
+numpy
+pandas
+matplotlib

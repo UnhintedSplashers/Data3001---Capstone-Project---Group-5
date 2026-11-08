@@ -1,0 +1,11 @@
+﻿column,dtype,missing
+id,int64,0
+time,datetime64[ns],0
+lon,float64,0
+lat,float64,0
+ve,float32,0
+vn,float32,0
+drogue_status,bool,0
+dt_hours,float64,231
+in_region,bool,0
+speed,float32,0

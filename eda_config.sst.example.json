@@ -1,0 +1,8 @@
+{
+  "tracks": {"id": "id", "time": "time", "time_unit": null, "lon": "lon", "lat": "lat", "drogue": "drogue_status", "sst": "sst", "sst_qc": "flg_sst"},
+  "segments": {"id": "id", "start_time": "start_time", "time_unit": null, "valid_col": "endpoint_valid", "valid_values": ["true"]},
+  "split": {"id": "id", "label": "split", "labels": {"train": "train", "validation": "validation", "test": "test"}},
+  "candidates": {"id": "id", "start_time": "start_time", "time_unit": null},
+  "drogue": {"attached_values": ["true"], "detached_values": ["false"]},
+  "sst": {"unit": "K", "accepted_qc_values": ["5"], "review_min_c": -3.0, "review_max_c": 45.0}
+}

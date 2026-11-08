@@ -1,0 +1,10 @@
+{
+  "region": {
+    "west": 124.0,
+    "east": 148.0,
+    "south": 27.0,
+    "north": 36.0
+  },
+  "regional_obs": 1421181,
+  "regional_drifters": 785
+}

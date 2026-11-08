@@ -1,0 +1,6 @@
+numpy>=2.5,<3
+pandas>=3.0,<4
+pyarrow>=26,<27
+shapely>=2.2,<3
+matplotlib>=3.10,<4
+PyMuPDF>=1.26,<2

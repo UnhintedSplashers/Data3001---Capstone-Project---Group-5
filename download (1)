@@ -1,0 +1,9 @@
+# Shared runtime code and README files; generated/local/personal files stay ignored.
+*
+!/.gitignore
+!/*.py
+!/README.md
+!/README_SST_FOLLOWUP.md
+!/requirements.txt
+!/eda_config.example.json
+!/eda_config.sst.example.json
