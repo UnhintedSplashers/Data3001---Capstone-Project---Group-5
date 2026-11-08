@@ -1,0 +1,5 @@
+# Additional workflow dependencies; use the existing project virtual environment.
+numpy>=1.26,<3
+pandas>=2.2,<4
+matplotlib>=3.8,<4
+shapely>=2.0,<3
