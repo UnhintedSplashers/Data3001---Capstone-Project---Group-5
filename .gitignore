@@ -1,0 +1,16 @@
+# Python environment and cache
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Generated results
+**/outputs/
+**/endpoint_results/
+
+# Local datasets
+*.pkl
+*.pickle
+*.parquet
+/Processed Data and Project-Related Data/
