@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""步骤 3：按 ID 和准确时间匹配七天终点，区分区域内、区域外与缺失。"""
+"""Match each drifter to its exact seven-day endpoint and classify inside, outside and missing outcomes."""
 import json
 import pandas as pd
 import matplotlib.pyplot as plt
