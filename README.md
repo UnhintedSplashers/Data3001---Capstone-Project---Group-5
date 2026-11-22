@@ -1,3 +1,61 @@
+# Kuroshio seven-day destinations and sea surface temperature
+
+This branch contains the GDP data preparation, observed seven-day endpoint model and training-set exploratory analysis for Group 5. The [training results handoff](results/eda_train/EDA_RESULTS_HANDOFF.md) records sample counts, seasonal coverage, source hashes and the outstanding temperature quality review. The historical proposal follows this guide.
+
+## Reproduce Kyle's analysis
+
+Run the blocks in order from the repository root in **PowerShell**, using one session. A fresh run needs access to the CloudDrift hourly GDP archive and disk space for full trajectories. The reference run used CloudDrift 0.48.1 and GDP archive 2.01.1. Check source metadata when comparing counts across releases. Stop on a failed command before using its outputs. Choose a fresh run folder on repeat runs.
+
+```powershell
+py -m venv .venv
+$py = ".\.venv\Scripts\python.exe"
+$k = "Kuroshio_Python_Files"
+$e = "$k/eda_extension"
+$m = "$k/endpoint_model"
+$data = "$k/outputs/kuroshio_124_148_27_36"
+$r = "$e/outputs/report_run"
+$land = "$m/inputs/kuroshio_land_10m.geojson"
+$split = "$m/inputs/drifter_split.csv"
+& $py -m pip install -r "$k/requirements.txt" -r "$m/requirements_endpoint.txt" -r "$e/requirements.txt" "clouddrift==0.48.1"
+& $py "$k/01_data_processing.py"
+& $py "$k/02_eda.py"
+```
+
+### Seven-day movement and coastal states
+
+Use the fixed whole-drifter split. Stage 05 tests positions, hourly continuity and drogue status through hour 168. Stage 06 assigns coastal water states and measures training support. Stage 07 fits and scores the endpoint model on validation drifters. Use the group's evaluation module for final held-out test scores. Add `--multihorizon` for the direct 7/14/28-day support scan. For the optional stage 09 first-exit comparison, supply `--first-exit-segments` with the output of the legacy first-exit diagnostics.
+
+```powershell
+& $py "$m/run_endpoint_analysis.py" --data-dir $data --land $land --split-file $split --output-dir "$r/endpoint"
+$segments = "$r/endpoint/05_endpoint/endpoint_segments.pkl"
+```
+
+### Temperature, selection and report figures
+
+The SST rebuild matches the hourly source to the cleaned tracks by exact ID and time and verifies coordinates. It writes the enriched cache and the configuration used below. For an existing historical cache, add `--compare-existing <path>` to the rebuild command to check equality. The candidate input is the **complete** stage-05 table, including failed starts. Its `endpoint_valid` field identifies the retained subset.
+
+```powershell
+& $py "$e/11_prepare_sst_source.py" --out "$r/sst_source"
+$tracks = "$r/sst_source/full_tracks_with_sst.pkl"
+$config = "$r/sst_source/eda_config.sst.local.json"
+& $py "$e/12_endpoint_selection_eda.py" --tracks $tracks --segments $segments --candidates $segments --split-file $split --config $config --scope train --out "$r/selection_train"
+& $py "$e/13_sst_transport_eda.py" --tracks $tracks --segments $segments --split-file $split --config $config --scope train --out "$r/sst_train"
+& $py "$e/14_sst_seasonal_figures.py" --segments "$r/sst_train/sst_endpoint_segments.csv" --land $land --scope train --min-drifters 5 --out "$r/sst_followup_train"
+& $py "$e/15_build_eda_handoff.py" --seasonal-results "$r/sst_followup_train" --sst-results "$r/sst_train" --selection-results "$r/selection_train" --sst-config $config --source-script "$e/11_prepare_sst_source.py" --out "$r/handoff_train_v2"
+```
+
+### Check the run and reuse the outputs
+
+| Output under the run folder | Use or reference value |
+|---|---|
+| `selection_train/selection_summary.json` | 42,649 candidate starts, 12,593 movement-valid windows from 323 training drifters. |
+| `endpoint/06_endpoint_coast/endpoint_model_segments_2deg.csv.gz` and `water_states_2deg.geojson` in the same folder | Coastal state assignments and geometry for downstream transport analysis. One movement-valid training window has an unassigned origin, leaving 12,592 assignable windows from 323 drifters. |
+| `endpoint/07_endpoint_model/endpoint_transition_matrix_train_2deg.csv` | Seven-day probabilities by origin, including outside and unresolved destinations. |
+| `sst_train/sst_endpoint_segments.csv` | 12,378 windows with paired SST from 315 drifters. Join to the endpoint records by drifter ID and exact start timestamp. |
+| `sst_followup_train/` and `handoff_train_v2/` | Seasonal SST and distinct-drifter support maps, summary tables, flagged temperature changes and report handoff. The map display threshold is five drifters. Model origin support uses twenty. |
+
+## Historical proposal
+
 # Seven-Day Surface Transport in the Kuroshio Region
 
 DATA3001 Term 3 2026  |  Group 5  |  Project 2
