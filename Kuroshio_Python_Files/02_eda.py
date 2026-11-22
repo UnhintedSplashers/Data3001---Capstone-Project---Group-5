@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""步骤 2：区域概况、年度与空间覆盖、样本轨迹、速度分布。图像保存为 PNG。"""
+"""Summarise regional sampling, annual and spatial coverage, tracks and speeds. Save figures as PNGs."""
 import json
 import numpy as np
 import matplotlib.pyplot as plt
