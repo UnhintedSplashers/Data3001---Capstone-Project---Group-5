@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""共享设置与小工具。保持与三个主文件在同一文件夹；无需单独运行。"""
+"""Shared settings and helpers for the regional analysis scripts."""
 from pathlib import Path
 import json
 import numpy as np
@@ -55,15 +55,14 @@ def map_values(ax, series, title, log=False):
 
 
 def load_processed():
-    """读取第一步写出的数据；后两步可以在新的 Python 进程中独立运行。"""
+    """Read stage 01 outputs for use by subsequent stages in separate processes."""
     required = [META, CLEAN_CACHE, REGIONAL_CACHE, READY]
     if not all(path.exists() for path in required):
-        raise FileNotFoundError("请先完整运行 01_data_processing.py，再运行当前文件。")
+        raise FileNotFoundError("Run 01_data_processing.py to completion first.")
     source = json.loads(META.read_text(encoding="utf-8"))
     ready = json.loads(READY.read_text(encoding="utf-8"))
     if source["region"] != R or ready["region"] != R:
-        raise ValueError("输出数据与当前区域不一致，请重新运行第一步。")
+        raise ValueError("Cached outputs use a different region. Rerun stage 01.")
     clean = pd.read_pickle(CLEAN_CACHE)
     regional = pd.read_pickle(REGIONAL_CACHE)
     return clean, regional, source
-
