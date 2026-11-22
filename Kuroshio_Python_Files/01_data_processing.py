@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""步骤 1：提取完整轨迹、审查和清洗，并保存供后续步骤读取的数据。"""
+"""Extract complete trajectories, audit and clean observations, and save the inputs for subsequent stages."""
 import json
 from importlib.metadata import version
 import numpy as np
@@ -11,11 +11,11 @@ def main():
     print("[1/2] Extract or load complete trajectories", flush=True)
     if CACHE.exists():
         if not META.exists():
-            raise FileNotFoundError("发现原始缓存但没有源信息文件，请检查输出文件夹。")
+            raise FileNotFoundError("Raw cache found without source metadata. Check the output folder.")
         print("Using cached raw trajectories:", CACHE, flush=True)
         raw = pd.read_pickle(CACHE)
         source = json.loads(META.read_text(encoding="utf-8"))
-        assert source["region"] == R, "缓存区域不匹配，请换输出目录。"
+        assert source["region"] == R, "Cached region differs. Select a separate output directory."
     else:
         print("Connecting to GDP; first regional scan can take several minutes...", flush=True)
         from clouddrift.datasets import gdp1h
@@ -40,10 +40,10 @@ def main():
         row_sizes = full["rowsize"].values.astype(np.int64)
         ids = full["id"].values
         assert row_sizes.sum() == full.sizes["obs"]
-        assert len(np.unique(ids)) == len(ids), "发现重复轨迹 ID，需要先检查。"
+        assert len(np.unique(ids)) == len(ids), "Duplicate trajectory IDs found. Check the source."
         obs_vars = [v for v in ["time", "lon", "lat"] + optional if full[v].dims == ("obs",)]
         if set(optional) - set(obs_vars):
-            raise ValueError("可选变量维度与预期不符，请检查源数据结构。")
+            raise ValueError("Unexpected dimensions for optional variables. Inspect the source schema.")
         raw = pd.DataFrame({v: full[v].values for v in obs_vars})
         raw.insert(0, "id", np.repeat(ids, row_sizes))
         raw.to_pickle(CACHE)
@@ -72,7 +72,7 @@ def main():
     save_json(qc, "quality_audit.json")
     if conflict.any():
         clean.loc[conflict].to_pickle(OUT / "conflicting_records.pkl")
-        raise ValueError("同一浮标同一时间有冲突记录：请先检查 conflicting_records.pkl。")
+        raise ValueError("Conflicting observations share a drifter ID and timestamp. Inspect conflicting_records.pkl.")
 
     clean = clean.sort_values(["id", "time"]).reset_index(drop=True)
     clean["dt_hours"] = clean.groupby("id")["time"].diff().dt.total_seconds() / 3600
@@ -81,7 +81,7 @@ def main():
         clean["speed"] = np.hypot(clean["ve"], clean["vn"])
     regional = clean.loc[clean["in_region"]].copy()
     if regional.empty:
-        raise ValueError("区域内没有有效记录，请核对经纬度与数据版本。")
+        raise ValueError("No valid observations in the region. Check coordinates and source release.")
     qc["time_intervals_over_1_hour"] = int((clean["dt_hours"] > 1).sum())
     qc["regional_missing_by_column"] = regional.isna().sum().astype(int).to_dict()
     qc["clean_full_track_rows"] = len(clean)
