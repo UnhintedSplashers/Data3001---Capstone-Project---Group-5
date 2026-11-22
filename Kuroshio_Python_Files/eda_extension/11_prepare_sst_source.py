@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 EDA = Path("Kuroshio_Python_Files/eda_extension")
-DATA = Path("Kuroshio_Python_Files/outputs/kuroshio_124_148_27_36(degree 1)")
+DATA = Path("Kuroshio_Python_Files/outputs/kuroshio_124_148_27_36")
 SST_COLUMNS = ["sst", "flg_sst", "err_sst"]
 
 
@@ -184,7 +184,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tracks", type=Path, default=DATA / "full_tracks_clean.pkl")
     parser.add_argument("--metadata", type=Path, default=DATA / "source_metadata.json")
-    parser.add_argument("--config", type=Path, default=EDA / "eda_config.local.json")
+    parser.add_argument("--config", type=Path, default=EDA / "eda_config.sst.example.json")
     parser.add_argument("--compare-existing", type=Path)
     parser.add_argument("--out", type=Path, default=EDA / "outputs/sst_source_rebuilt")
     args = parser.parse_args()
