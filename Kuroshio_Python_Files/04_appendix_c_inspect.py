@@ -61,7 +61,7 @@ def resolve_data_dir(requested):
     if requested:
         path = Path(requested).expanduser().resolve()
         if not path.is_dir():
-            raise ValueError(f"数据文件夹不存在：{path}")
+            raise ValueError(f"Data folder does not exist: {path}")
         return path
     # Prefer the exact output directory used by the supplied original scripts.
     for path in [BASE, BASE / "outputs" / "kuroshio_124_148_27_36"]:
@@ -72,9 +72,9 @@ def resolve_data_dir(requested):
         return candidates[0]
     if len(candidates) > 1:
         choices = "\n".join(str(p) for p in candidates)
-        raise ValueError("发现多个数据文件夹。用 --data-dir 指定截图中的那个文件夹：\n" + choices)
-    raise ValueError("未找到 regional.pkl。把本脚本放在 01_data_processing.py 旁边，"
-                     "或使用 --data-dir \"包含 regional.pkl 的文件夹路径\"。")
+        raise ValueError("Multiple data folders found. Select one with --data-dir:\n" + choices)
+    raise ValueError("Could not find regional.pkl. Place this script beside 01_data_processing.py "
+                     "or pass --data-dir \"folder containing regional.pkl\".")
 
 
 def new_output_dir(data_dir):
@@ -87,7 +87,7 @@ def new_output_dir(data_dir):
             return path
         except FileExistsError:
             continue
-    raise ValueError("无法创建新的检查结果文件夹。")
+    raise ValueError("Could not create a fresh inspection directory.")
 
 
 def read_existing_json(data_dir, summary):
@@ -96,13 +96,13 @@ def read_existing_json(data_dir, summary):
         try:
             existing[path.name] = json.loads(path.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as exc:
-            summary["warnings"].append(f"无法读取 {path.name}: {exc}")
+            summary["warnings"].append(f"Could not read {path.name}: {exc}")
     summary["existing_json"] = existing
     for name in ["source_metadata.json", "processing_complete.json"]:
         item = existing.get(name)
         region = item.get("region") if isinstance(item, dict) else None
         if region is not None and region != R:
-            summary["warnings"].append(f"{name} 的 region 与最终区域 {R} 不一致。暂勿替换 proposal 数字。")
+            summary["warnings"].append(f"The region in {name} differs from {R}. Verify the source before updating the proposal.")
     source = existing.get("source_metadata.json", {})
     if not isinstance(source, dict):
         source = {}
@@ -115,7 +115,7 @@ def read_existing_json(data_dir, summary):
         "dataset_attributes": source.get("dataset_attributes", {}),
         "drogue_variable_attributes": {k: v for k, v in attrs.items() if "drogue" in k.lower()},
         "velocity_variable_attributes": {k: attrs.get(k) for k in ["ve", "vn"]},
-        "note": "保留实际缓存的源信息。CloudDrift 软件版本、文件修改日期和 GDP 数据产品版本是不同信息。"
+        "note": "Source details come from the cache. Distinguish the CloudDrift version, file modification date and GDP release."
     }
     script_info = {}
     roots = [BASE, data_dir.parent, data_dir.parent.parent]
@@ -140,10 +140,10 @@ def save_csv(frame, path):
 
 
 def load_frame(path):
-    print(f"读取：{path.name}", flush=True)
+    print(f"Reading {path.name}", flush=True)
     frame = pd.read_pickle(path)
     if not isinstance(frame, pd.DataFrame):
-        raise ValueError(f"{path.name} 内容不是 pandas DataFrame，而是 {type(frame).__name__}。")
+        raise ValueError(f"Expected a pandas DataFrame in {path.name}. Found {type(frame).__name__}.")
     return frame
 
 
@@ -155,7 +155,7 @@ def inside_region(lon, lat):
 def utc_times(series):
     # Numeric epochs require a documented unit; never guess ns/seconds/days.
     if pd.api.types.is_numeric_dtype(series):
-        raise ValueError("time 字段是数值型，须先核对源时间单位；不能猜测纳秒、秒或天。")
+        raise ValueError("Numeric timestamps require verified source units before conversion.")
     options = {"errors": "coerce", "utc": True}
     if int(pd.__version__.split(".")[0]) >= 2 and not pd.api.types.is_datetime64_any_dtype(series):
         options["format"] = "mixed"
@@ -166,7 +166,7 @@ def prepare_view(frame, filename, summary):
     required = ["id", "time", "lon", "lat"]
     missing = [name for name in required if name not in frame.columns]
     if missing:
-        raise ValueError(f"{filename} 缺少字段 {missing}；请把报错和实际字段发回，不要自行猜测映射。")
+        raise ValueError(f"{filename} lacks fields {missing}. Check the source schema before mapping fields.")
     time = utc_times(frame["time"])
     lon = pd.to_numeric(frame["lon"], errors="coerce")
     lat = pd.to_numeric(frame["lat"], errors="coerce")
@@ -180,7 +180,7 @@ def prepare_view(frame, filename, summary):
              "missing_by_column": {str(k): int(v) for k, v in frame.isna().sum().items()},
              "memory_mb_in_python": round(float(frame.memory_usage(deep=True).sum()) / 1024**2, 2)}
     if getattr(frame["time"].dtype, "tz", None) is None:
-        audit["time_interpretation"] = "原时间未带时区或不是带时区的 datetime；此检查按原脚本约定解释为 UTC，需核对源属性。"
+        audit["time_interpretation"] = "Timestamps lack explicit timezone information. The original workflow assumes UTC. Verify against source attributes."
     view = frame.loc[valid, ["id", "time", "lon", "lat"]].copy()
     view["time"] = time.loc[valid]
     view["lon"] = lon.loc[valid]
@@ -190,7 +190,7 @@ def prepare_view(frame, filename, summary):
     audit["valid_rows_outside_final_R"] = int((~view["in_region_check"]).sum())
     summary[filename + "_audit"] = audit
     if audit["invalid_id_time_or_position_rows"] or audit["duplicate_id_time_rows_including_all_copies"]:
-        summary["warnings"].append(f"{filename} 有无效或重复 ID/time 记录；本工具没有修改或去重缓存。先核查再使用统计。")
+        summary["warnings"].append(f"{filename} contains invalid or duplicate ID/time keys. Inspect the original cache before interpreting the statistics.")
     return view
 
 
@@ -229,29 +229,29 @@ def grid_table(frame, degree):
                    "total_possible_cells": len(table),
                    "occupied_cells": int(table["records"].gt(0).sum()),
                    "cells_with_at_least_20_distinct_ids": int(table["distinct_drifters"].ge(20).sum()),
-                   "note": "20 仅是诊断阈值。此表没有训练/验证划分，也没有验证 first-exit 或完整 drogue 规则。"}
+                   "note": "The threshold of 20 is diagnostic. These counts use pooled data and precede first-exit and full-window drogue screening."}
 
 
 def inspect_regional(data_dir, out, summary, sections):
     frame = load_frame(data_dir / "regional.pkl")
     view = prepare_view(frame, "regional.pkl", summary)
     if not view["in_region_check"].all():
-        summary["warnings"].append("regional.pkl 含区域外记录；下面年度/网格统计仅使用最终 R 内的有效记录。")
+        summary["warnings"].append("regional.pkl includes observations outside the region. Annual and grid summaries use valid in-region records.")
     view = view.loc[view["in_region_check"]]
     if view.empty:
-        raise ValueError("最终 R 内没有可供检查的有效区域观测。")
+        raise ValueError("No valid observations inside the final study region.")
     summary["regional_checked"] = counts(view)
     summary["regional_checked"]["drogue_filter_applied_by_inspector"] = False
     table = annual_table(view)
     save_csv(table, out / "annual_counts.csv")
     summary["annual_counts"] = table.to_dict(orient="records")
-    sections.append(("C1：区域内年度覆盖", table.to_html(index=False, border=0)))
+    sections.append(("C1. Annual sampling within the region", table.to_html(index=False, border=0)))
     last_year = int(view["time"].dt.year.max())
     start_year = last_year - 3
     selected = view.loc[view["time"].ge(pd.Timestamp(f"{start_year}-01-01", tz="UTC")) &
                         view["time"].lt(pd.Timestamp(f"{last_year+1}-01-01", tz="UTC"))]
     summary["candidate_four_calendar_year_window"] = {"start_year": start_year, "end_year": last_year,
-        **counts(selected), "note": "按最后区域观测年回溯四个日历年，仅供小组选择；不代表最后一年完整，也不是已确定研究期。"}
+        **counts(selected), "note": "Four calendar years ending in the last observed year. The final year may be incomplete. This is a candidate study period."}
     comparisons = {}
     for name in ["processing_complete.json", "region_summary.json"]:
         old = summary["existing_json"].get(name, {})
@@ -266,19 +266,19 @@ def inspect_regional(data_dir, out, summary, sections):
     schema = pd.DataFrame({"column": frame.columns.astype(str), "dtype": frame.dtypes.astype(str).to_numpy(),
                            "missing": frame.isna().sum().to_numpy()})
     save_csv(schema, out / "regional_columns.csv")
-    sections.append(("数据字段与缺失值", schema.to_html(index=False, border=0)))
-    sections.append(("区域数据前 100 行（样例，不是全部数据）", sample.to_html(index=False, border=0)))
+    sections.append(("Fields and missing values", schema.to_html(index=False, border=0)))
+    sections.append(("First 100 regional observations", sample.to_html(index=False, border=0)))
     if "drogue_status" in frame:
         status = frame["drogue_status"].value_counts(dropna=False).rename_axis("stored_drogue_value").reset_index(name="observations")
         save_csv(status, out / "drogue_value_counts.csv")
         summary["drogue_check"] = {"status_column_exists": True, "stored_value_counts": status.to_dict(orient="records"),
-            "note": "只列出原始值，尚未解释其含义；不能把终点状态检查等同于整段 drogue 检查。"}
-        sections.append(("C5：drogue 原始值（含义待核对）", status.to_html(index=False, border=0)))
+            "note": "Raw values require interpretation. Checking endpoints alone does not establish continuous attachment."}
+        sections.append(("C5. Raw drogue values pending interpretation", status.to_html(index=False, border=0)))
     else:
         summary["drogue_check"] = {"status_column_exists": False,
             "other_drogue_columns": [str(c) for c in frame.columns if "drogue" in str(c).lower()],
-            "note": "清理表没有 drogue_status。原处理脚本只保留部分可选变量；这不证明 GDP 原始数据没有 drogue-loss 元数据。"}
-        summary["warnings"].append("没有 drogue_status，当前表不能直接实施 drogued 全片段筛选。需要先查 GDP 源字段，再修改提取步骤。")
+            "note": "The cleaned table lacks drogue_status. The extractor retains selected fields. Check the original GDP drogue-loss metadata."}
+        summary["warnings"].append("Full-window drogue screening requires drogue status. Inspect the source fields before updating extraction.")
     summary["observation_grid_checks"] = {}
     for degree in [1, 2]:
         grid, info = grid_table(view, degree)
@@ -295,7 +295,7 @@ def inspect_old_pairs(data_dir, out, summary, sections):
     frame = load_frame(path)
     info = {"exists": True, "rows": len(frame), "columns": list(frame.columns),
             "first_exit_validated_by_this_tool": False,
-            "note": "读取既有文件供核对，未检查七天中间轨迹、缺测和 drogue；不得作为最终首次退出模型结果。"}
+            "note": "Existing pairs have not been screened for intervening gaps, drogue loss or first exits."}
     if "destination" in frame:
         info["stored_destination_counts"] = frame["destination"].value_counts(dropna=False).to_dict()
     if "valid_future" in frame and "id" in frame:
@@ -304,7 +304,7 @@ def inspect_old_pairs(data_dir, out, summary, sections):
         info["distinct_ids_with_endpoint_match"] = int(frame.loc[valid, "id"].nunique())
     summary["existing_pairs"] = info
     save_csv(frame.head(100), out / "existing_pairs_preview_100.csv")
-    sections.append(("C3：既有配对文件（尚未验证首次退出）", frame.head(30).to_html(index=False, border=0)))
+    sections.append(("C3. Existing endpoint pairs pending first-exit checks", frame.head(30).to_html(index=False, border=0)))
 
 
 def inspect_full(data_dir, out, summary, sections, example_id, requested_id):
@@ -329,7 +329,7 @@ def inspect_full(data_dir, out, summary, sections, example_id, requested_id):
             chosen = requested_id
     selected = frame.loc[frame["id"].eq(chosen)].copy()
     if selected.empty:
-        summary["warnings"].append(f"完整轨迹表中没有找到 ID {chosen}。")
+        summary["warnings"].append(f"Drifter ID {chosen} was absent from the full tracks.")
     else:
         selected["time"] = utc_times(selected["time"])
         selected = selected.sort_values("time")
@@ -338,61 +338,61 @@ def inspect_full(data_dir, out, summary, sections, example_id, requested_id):
         save_csv(selected, out / "example_drifter_full_track.csv")
         summary["example_full_track"] = {"id": json_safe(chosen), "rows": len(selected),
             "outside_R_rows": int((~selected["in_region_check"]).sum())}
-        sections.append(("一条浮标的完整轨迹前 100 行（完整 CSV 另存）", selected.head(100).to_html(index=False, border=0)))
+        sections.append(("First 100 observations for one drifter (full track saved as CSV)", selected.head(100).to_html(index=False, border=0)))
 
 
 def write_report(out, summary, sections):
     notes = [
-        "C1：最后一年存在观测，不代表该年或源数据集完整；还要检查有效七天片段的年度支持。",
-        "C2：年度或格子的 distinct drifters 不可相加作为总浮标数；本报告总数直接按 ID 去重统计。",
-        "C3/C4：既有配对数、观测覆盖图与首次退出模型有效片段数不同。此工具未计算最终转移概率。",
-        "C5：检查元数据后再决定 drogue 规则，不能先假设 1 一定表示全段附着。",
-        "C6：沿用原 source_metadata.json 的读取日期和源属性，不用本次检查日期冒充数据获取日期。",
-        "C7：local_scripts 的设置摘录可帮助核对随机种子、轨迹样本数和网格；PNG 本身无法证明生成条件。",
-        "C8：原 rubric、课程截止日期、研究期与小组分工仍需人工核对；脚本不能替代这些决定。"
+        "C1. Observations in the last year may cover only part of it. Check annual support for valid seven-day segments.",
+        "C2. Count unique IDs across the full sample. A drifter can contribute to several years or cells.",
+        "C3/C4. Endpoint pairs, observation coverage and valid first-exit segments use different denominators. Transition probabilities are estimated downstream.",
+        "C5. Check source flag definitions before interpreting drogue status across the window.",
+        "C6. Use the access date and source attributes recorded in source_metadata.json.",
+        "C7. Use local_scripts to check the random seed, sampled track count and grid used to generate the figures.",
+        "C8. Confirm the rubric, deadlines, study period and group roles separately."
     ]
     summary["interpretation_notes"] = notes
     write_json(out / "inspection_summary.json", summary)
     readable = json.dumps(json_safe(summary), ensure_ascii=False, indent=2, allow_nan=False)
     (out / "inspection_report.txt").write_text(readable, encoding="utf-8-sig")
-    headline = {"区域数据统计": summary.get("regional_checked"),
-                "候选四年窗口": summary.get("candidate_four_calendar_year_window"),
-                "drogue 核对": summary.get("drogue_check"), "已有配对文件": summary.get("existing_pairs"),
-                "1°/2° 观测网格": summary.get("observation_grid_checks"),
-                "Python 环境": summary["environment"]}
-    blocks = [f"<h2>先看这里</h2><pre>{html.escape(json.dumps(json_safe(headline), ensure_ascii=False, indent=2))}</pre>"]
+    headline = {"Regional sample": summary.get("regional_checked"),
+                "Candidate four-year window": summary.get("candidate_four_calendar_year_window"),
+                "Drogue audit": summary.get("drogue_check"), "Existing pairs": summary.get("existing_pairs"),
+                "Observation grids at 1 and 2 degrees": summary.get("observation_grid_checks"),
+                "Python environment": summary["environment"]}
+    blocks = [f"<h2>Overview</h2><pre>{html.escape(json.dumps(json_safe(headline), ensure_ascii=False, indent=2))}</pre>"]
     if summary.get("error"):
-        blocks.insert(0, "<h2>检查未完成</h2><pre>" + html.escape(summary["error"]) +
-                      "</pre><p>请发回 inspection_summary.json 或完整终端报错。</p>")
+        blocks.insert(0, "<h2>Inspection incomplete</h2><pre>" + html.escape(summary["error"]) +
+                      "</pre><p>See inspection_summary.json or the full terminal error.</p>")
     if summary["warnings"]:
-        blocks.append("<h2>需要核对的情况</h2><ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in summary["warnings"]) + "</ul>")
-    blocks.append("<h2>这些数字如何使用</h2><ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in notes) + "</ul>")
+        blocks.append("<h2>Warnings</h2><ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in summary["warnings"]) + "</ul>")
+    blocks.append("<h2>Interpretation</h2><ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in notes) + "</ul>")
     for title, table in sections:
         blocks.append(f"<h2>{html.escape(title)}</h2><div class='scroll'>{table}</div>")
-    blocks.append(f"<h2>C6：原缓存的源元数据</h2><pre>{html.escape(json.dumps(json_safe(summary['source_checks']), ensure_ascii=False, indent=2))}</pre>")
-    blocks.append(f"<h2>本地脚本设置摘录</h2><pre>{html.escape(json.dumps(summary['local_scripts'], ensure_ascii=False, indent=2))}</pre>")
-    document = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>DATA3001 Appendix C 检查</title>
+    blocks.append(f"<h2>C6. Source metadata from the cache</h2><pre>{html.escape(json.dumps(json_safe(summary['source_checks']), ensure_ascii=False, indent=2))}</pre>")
+    blocks.append(f"<h2>Local script settings</h2><pre>{html.escape(json.dumps(summary['local_scripts'], ensure_ascii=False, indent=2))}</pre>")
+    document = """<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>DATA3001 Appendix C audit</title>
 <style>body{font:16px/1.65 'Segoe UI','Microsoft YaHei',sans-serif;margin:24px auto;padding:0 20px;max-width:1200px;color:#203040}
 h1,h2{color:#184c76}h2{margin-top:34px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef4f8;padding:16px;border-radius:8px}
 .scroll{overflow:auto;max-height:560px;border:1px solid #d2dce5}table{border-collapse:collapse;font-size:14px;width:100%}
 td,th{padding:7px 10px;border:1px solid #dce3ea;text-align:left;white-space:nowrap}th{background:#e8eff5;position:sticky;top:0}
 tr:nth-child(even){background:#f6f8fa}li{margin:6px 0}</style>
-<h1>DATA3001：清理后数据与 Appendix C 检查</h1>
-<p>这是本地数据的检查结果。原缓存与旧脚本保持原样；所有新结果在独立文件夹中。</p>""" + "\n".join(blocks) + "</html>"
+<h1>DATA3001 cleaned data and Appendix C audit</h1>
+<p>Results from the local data audit are saved in a separate directory.</p>""" + "\n".join(blocks) + "</html>"
     (out / "inspection_report.html").write_text(document, encoding="utf-8")
 
 
 def main():
     global pd, np
-    parser = argparse.ArgumentParser(description="读取已处理的 GDP 数据，导出易查看的 Appendix C 检查报告。")
-    parser.add_argument("--data-dir", help="包含 regional.pkl、source_metadata.json 等文件的文件夹")
-    parser.add_argument("--metadata-only", action="store_true", help="只检查环境和 JSON，不读取 pickle，不需要 pandas")
-    parser.add_argument("--full", action="store_true", help="额外检查约 530 MB 的完整轨迹缓存；第一步通常不需要")
-    parser.add_argument("--drifter-id", help="与 --full 一起使用，导出指定浮标的完整轨迹；默认选一个示例 ID")
+    parser = argparse.ArgumentParser(description="Inspect processed GDP data and export an Appendix C audit report.")
+    parser.add_argument("--data-dir", help="Directory containing regional.pkl and source_metadata.json")
+    parser.add_argument("--metadata-only", action="store_true", help="Inspect the environment and JSON only, without loading pickle files or requiring pandas")
+    parser.add_argument("--full", action="store_true", help="Also inspect the full trajectory cache (approximately 530 MB)")
+    parser.add_argument("--drifter-id", help="With --full, export a selected drifter track. Defaults to an example ID.")
     args = parser.parse_args()
     if args.drifter_id and not args.full:
-        parser.error("--drifter-id 需要与 --full 一起使用。")
+        parser.error("--drifter-id requires --full.")
     summary = {"inspected_at_utc": datetime.now(timezone.utc).isoformat(),
                "expected_region": R, "environment": environment(), "warnings": [],
                "inspection_mode": "metadata_only" if args.metadata_only else ("regional_and_full" if args.full else "regional"),
@@ -404,9 +404,9 @@ def main():
         summary["data_directory"] = str(data_dir)
         summary["input_files"] = [{"name": p.name, "bytes": p.stat().st_size} for p in sorted(data_dir.iterdir()) if p.is_file()]
         out = new_output_dir(data_dir)
-        print("当前 Python：", sys.executable, flush=True)
-        print("数据文件夹：", data_dir, flush=True)
-        print("原文件不会被覆盖。新结果将写入：", out, flush=True)
+        print("Python executable:", sys.executable, flush=True)
+        print("Data directory:", data_dir, flush=True)
+        print("Writing new results to:", out, flush=True)
         read_existing_json(data_dir, summary)
         if not args.metadata_only:
             try:
@@ -414,21 +414,21 @@ def main():
                 import numpy as numpy_module
                 pd, np = pandas_module, numpy_module
             except ImportError as exc:
-                raise ValueError("当前 Python 缺少 pandas 或 numpy。优先选择原来的 venv；"
-                                 "若确需安装，在同一终端运行 python -m pip install pandas numpy。"
-                                 "也可先加 --metadata-only 读取 JSON。") from exc
+                raise ValueError("This Python environment lacks pandas or numpy. Use the project environment. "
+                                 "To install the dependencies, run python -m pip install pandas numpy. "
+                                 "For a JSON-only audit, use --metadata-only.") from exc
             example_id = inspect_regional(data_dir, out, summary, sections)
             inspect_old_pairs(data_dir, out, summary, sections)
             if args.full:
                 inspect_full(data_dir, out, summary, sections, example_id, args.drifter_id)
         summary["completed"] = True
         write_report(out, summary, sections)
-        print("\n检查完成。双击打开：", out / "inspection_report.html", flush=True)
-        print("下一步发回这个小文件即可：", out / "inspection_summary.json", flush=True)
+        print("\nInspection complete. Open:", out / "inspection_report.html", flush=True)
+        print("Summary file:", out / "inspection_summary.json", flush=True)
         if "regional_checked" in summary:
-            print("区域观测/浮标数：", summary["regional_checked"]["observations"], "/",
+            print("Regional observations / drifters:", summary["regional_checked"]["observations"], "/",
                   summary["regional_checked"]["distinct_drifters"], flush=True)
-            print("区域数据时间范围：", summary["regional_checked"]["time_start_utc"], "至",
+            print("Regional time range:", summary["regional_checked"]["time_start_utc"], "to",
                   summary["regional_checked"]["time_end_utc"], flush=True)
         return 0
     except Exception as exc:
@@ -439,9 +439,9 @@ def main():
             summary.setdefault("source_checks", {})
             summary.setdefault("local_scripts", {})
             write_report(out, summary, sections)
-        print("\n未完成：", summary["error"], file=sys.stderr, flush=True)
+        print("\nIncomplete:", summary["error"], file=sys.stderr, flush=True)
         if out is not None:
-            print("可发回诊断文件：", out / "inspection_summary.json", file=sys.stderr, flush=True)
+            print("Diagnostic file:", out / "inspection_summary.json", file=sys.stderr, flush=True)
         return 1
 
 
